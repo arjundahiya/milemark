@@ -14,7 +14,7 @@ import {
   formatDistance,
   formatDuration,
   formatElevation,
-  formatPace,
+  formatPaceFor,
   formatTime,
   SPORT_LABEL,
 } from "@/lib/format";
@@ -26,6 +26,11 @@ import {
   parseActivityFile,
   type ImportPreview,
 } from "@/lib/file-import";
+import {
+  parseJsonExport,
+  saveJsonImport,
+  type JsonImportPreview,
+} from "@/lib/json-import";
 import { cn } from "@/lib/utils";
 import { SportIcon } from "@/components/sport-icon";
 import { RouteMap } from "@/components/activities/route-map";
@@ -35,7 +40,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FileUp, FileWarning, LoaderCircle, Upload } from "lucide-react";
 
-const SPORTS: Sport[] = ["run", "ride", "walk", "swim"];
+const SPORTS: Sport[] = ["run", "ride", "walk", "swim", "row"];
 const calorieFormatter = new Intl.NumberFormat("en-GB");
 
 type Status = "idle" | "parsing" | "ready" | "error";
@@ -70,6 +75,9 @@ export function ImportPanel() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [jsonPreview, setJsonPreview] = useState<JsonImportPreview | null>(
+    null
+  );
   const [error, setError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -96,6 +104,7 @@ export function ImportPanel() {
   function reset() {
     setStatus("idle");
     setPreview(null);
+    setJsonPreview(null);
     setError(null);
     setImportError(null);
     setName("");
@@ -109,6 +118,19 @@ export function ImportPanel() {
     setStatus("parsing");
     setError(null);
     setPreview(null);
+    setJsonPreview(null);
+    if (file.name.toLowerCase().endsWith(".json")) {
+      const result = await parseJsonExport(file);
+      resetInput();
+      if (!result.ok) {
+        setError(result.error);
+        setStatus("error");
+        return;
+      }
+      setJsonPreview(result.preview);
+      setStatus("ready");
+      return;
+    }
     const result = await parseActivityFile(file);
     resetInput();
     if (!result.ok) {
@@ -160,12 +182,27 @@ export function ImportPanel() {
     }
   }
 
+  async function handleJsonImport() {
+    if (!jsonPreview) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      await saveJsonImport(jsonPreview);
+      router.push("/activities");
+    } catch {
+      setImporting(false);
+      setImportError(
+        "Couldn't save these activities. Browser storage may be unavailable or full."
+      );
+    }
+  }
+
   return (
     <div className="space-y-4">
       <input
         ref={fileInputRef}
         type="file"
-        accept=".gpx,.tcx"
+        accept=".gpx,.tcx,.json"
         className="hidden"
         aria-hidden="true"
         tabIndex={-1}
@@ -189,12 +226,13 @@ export function ImportPanel() {
           </span>
           <div className="space-y-1.5">
             <h2 className="text-lg font-semibold tracking-tight">
-              Drop a GPX or TCX file
+              Drop a file to import
             </h2>
             <p className="mx-auto max-w-sm text-sm leading-relaxed text-muted-foreground">
-              Drag an activity export here, or browse for one. We&apos;ll
-              preview the route and stats before saving it. FIT files
-              aren&apos;t supported yet.
+              Drag a GPX, TCX or Milemark JSON file here, or browse for one.
+              We&apos;ll preview everything before saving — GPX and TCX add a
+              single activity, a JSON backup restores your whole history. FIT
+              files aren&apos;t supported yet.
             </p>
           </div>
           <Button
@@ -236,6 +274,106 @@ export function ImportPanel() {
           <Button variant="outline" className="rounded-full" onClick={reset}>
             Try another file
           </Button>
+        </div>
+      )}
+
+      {status === "ready" && jsonPreview && (
+        <div className="space-y-4">
+          <section className="overflow-hidden rounded-2xl border border-border/60 bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary" className="rounded-full">
+                  JSON
+                </Badge>
+                <span className="max-w-48 truncate text-xs text-muted-foreground">
+                  {jsonPreview.fileName}
+                </span>
+              </div>
+              {jsonPreview.exportedAt !== null && (
+                <span className="numeral text-xs text-muted-foreground">
+                  Exported {formatDay(jsonPreview.exportedAt)}
+                </span>
+              )}
+            </div>
+            <dl className="grid grid-cols-2 gap-3 px-5 py-4 sm:grid-cols-4">
+              <Stat label="Activities" value={String(jsonPreview.rows.length)} />
+              <Stat label="New" value={String(jsonPreview.newCount)} />
+              <Stat
+                label="Already saved"
+                value={String(jsonPreview.duplicateCount)}
+              />
+              <Stat
+                label="Total distance"
+                value={formatDistance(
+                  jsonPreview.rows.reduce(
+                    (total, row) => total + row.activity.distanceM,
+                    0
+                  ),
+                  units
+                )}
+              />
+            </dl>
+            <ul className="max-h-72 divide-y divide-border/60 overflow-y-auto border-t border-border/60">
+              {jsonPreview.rows.map((row) => (
+                <li
+                  key={row.activity.uuid}
+                  className="flex items-center gap-3 px-5 py-2.5"
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                    <SportIcon sport={row.activity.sport} className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {row.activity.name ?? SPORT_LABEL[row.activity.sport]}
+                    </p>
+                    <p className="numeral text-xs text-muted-foreground">
+                      {formatDay(row.activity.startedAt)}
+                    </p>
+                  </div>
+                  <span className="numeral shrink-0 text-sm">
+                    {formatDistance(row.activity.distanceM, units)}
+                  </span>
+                  {row.duplicate && (
+                    <Badge
+                      variant="secondary"
+                      className="shrink-0 rounded-full"
+                    >
+                      Saved
+                    </Badge>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {jsonPreview.newCount === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Everything in this file is already in your history.
+            </p>
+          )}
+
+          <div className="flex flex-col items-stretch justify-end gap-2 sm:flex-row sm:items-center">
+            <Button variant="ghost" onClick={reset}>
+              Choose another file
+            </Button>
+            <Button
+              onClick={handleJsonImport}
+              disabled={importing || jsonPreview.newCount === 0}
+            >
+              {importing
+                ? "Importing…"
+                : jsonPreview.newCount === 0
+                  ? "Nothing to import"
+                  : `Import ${jsonPreview.newCount} ${
+                      jsonPreview.newCount === 1 ? "activity" : "activities"
+                    }`}
+            </Button>
+          </div>
+          {importError && (
+            <p role="alert" className="text-sm text-destructive">
+              {importError}
+            </p>
+          )}
         </div>
       )}
 
@@ -322,7 +460,8 @@ export function ImportPanel() {
               />
               <Stat
                 label="Pace"
-                value={formatPace(
+                value={formatPaceFor(
+                  sport,
                   preview.durationSec / Math.max(1, preview.distanceM),
                   units
                 )}

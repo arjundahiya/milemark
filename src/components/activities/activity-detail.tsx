@@ -9,7 +9,7 @@ import {
   formatDistance,
   formatDuration,
   formatElevation,
-  formatPace,
+  formatPaceFor,
   formatTime,
   SPORT_LABEL,
 } from "@/lib/format";
@@ -110,7 +110,8 @@ function DetailContent({ activity }: { activity: Activity }) {
     },
     {
       label: "Pace",
-      value: formatPace(
+      value: formatPaceFor(
+        activity.sport,
         activity.durationSec / Math.max(1, activity.distanceM),
         units
       ),
@@ -119,15 +120,17 @@ function DetailContent({ activity }: { activity: Activity }) {
       label: "Duration",
       value: formatDuration(activity.durationSec),
     },
-    {
+  ];
+  if (activity.sport !== "row") {
+    stats.push({
       label: "Elevation",
       value: formatElevation(activity.elevationGainM, units),
       sub:
         activity.elevationMinM !== undefined
           ? `min ${formatElevation(activity.elevationMinM, units)}`
           : undefined,
-    },
-  ];
+    });
+  }
   if (activity.calories !== undefined) {
     stats.push({
       label: "Calories",

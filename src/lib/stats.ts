@@ -22,7 +22,9 @@ export function withCumulativeDistance(route: TrackPoint[]): TrackPoint[] {
 }
 
 export function splitLengthM(sport: Sport): number {
-  return sport === "swim" ? 100 : 1000;
+  if (sport === "swim") return 100;
+  if (sport === "row") return 500;
+  return 1000;
 }
 
 export function elevationStats(route: TrackPoint[]): {

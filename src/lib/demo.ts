@@ -28,10 +28,11 @@ function mulberry32(seed: number): Rand {
 }
 
 const SPORTS: { sport: Sport; weight: number }[] = [
-  { sport: "run", weight: 0.5 },
-  { sport: "ride", weight: 0.25 },
-  { sport: "walk", weight: 0.15 },
+  { sport: "run", weight: 0.45 },
+  { sport: "ride", weight: 0.22 },
+  { sport: "walk", weight: 0.13 },
   { sport: "swim", weight: 0.1 },
+  { sport: "row", weight: 0.1 },
 ];
 
 const SPEED_M_S: Record<Sport, [number, number]> = {
@@ -39,6 +40,7 @@ const SPEED_M_S: Record<Sport, [number, number]> = {
   ride: [5.8, 8.6],
   walk: [1.25, 1.55],
   swim: [1.5, 1.9],
+  row: [3.2, 5.2],
 };
 
 const DURATION_MIN: Record<Sport, [number, number]> = {
@@ -46,6 +48,7 @@ const DURATION_MIN: Record<Sport, [number, number]> = {
   ride: [45, 110],
   walk: [25, 55],
   swim: [22, 45],
+  row: [20, 50],
 };
 
 export const KCAL_PER_MIN: Record<Sport, number> = {
@@ -53,6 +56,7 @@ export const KCAL_PER_MIN: Record<Sport, number> = {
   ride: 9,
   walk: 5,
   swim: 11,
+  row: 12,
 };
 
 const ELEVATION_AMP: Record<Sport, number> = {
@@ -60,6 +64,7 @@ const ELEVATION_AMP: Record<Sport, number> = {
   ride: 85,
   walk: 10,
   swim: 0,
+  row: 0,
 };
 
 const NAMES: Record<Sport, string[]> = {
@@ -67,6 +72,7 @@ const NAMES: Record<Sport, string[]> = {
   ride: ["Commute spin", "Weekend ride", "Recovery spin", "Hill repeats"],
   walk: ["Evening walk", "Lunch loop", "Canal walk"],
   swim: ["Pool session", "Intervals", "Open water"],
+  row: ["Steady state", "Erg intervals", "Pyramid", "Test piece", "Power 10s"],
 };
 
 function pickSport(rand: Rand): Sport {
@@ -139,6 +145,27 @@ function generateActivity(
   const durationMin = dMin + rand() * (dMax - dMin);
   const [vMin, vMax] = SPEED_M_S[sport];
   const speed = vMin + rand() * (vMax - vMin);
+  const pool = NAMES[sport];
+  if (sport === "row") {
+    const durationSec = Math.round(durationMin * 60);
+    return {
+      uuid: `demo-${String(idx).padStart(3, "0")}`,
+      sport,
+      name: rand() < 0.6 ? pool[Math.floor(rand() * pool.length)] : undefined,
+      startedAt,
+      durationSec,
+      distanceM: Math.round(speed * durationSec),
+      elevationGainM: 0,
+      calories: Math.round(
+        (durationSec / 60) * KCAL_PER_MIN[sport] * (0.9 + rand() * 0.2)
+      ),
+      route: [],
+      splits: [],
+      source: "demo",
+      createdAt: startedAt,
+      updatedAt: startedAt,
+    };
+  }
   const nominal = Math.round(speed * durationMin * 60);
   const route = withCumulativeDistance(generateRoute(rand, center, nominal, sport));
   let t = 0;
@@ -168,7 +195,6 @@ function generateActivity(
   const { gainM, minM } = elevationStats(route);
   const { avg, max } = heartRateStats(route);
   const splits = computeSplits(route, sport);
-  const pool = NAMES[sport];
   return {
     uuid: `demo-${String(idx).padStart(3, "0")}`,
     sport,

@@ -143,6 +143,7 @@ function mapSportText(text: string): { sport: Sport; confident: boolean } {
     return { sport: "ride", confident: true };
   }
   if (/swim/.test(text)) return { sport: "swim", confident: true };
+  if (/row/.test(text)) return { sport: "row", confident: true };
   if (/(walk|hik|pedest)/.test(text)) {
     return { sport: "walk", confident: true };
   }
@@ -166,6 +167,8 @@ function tcxSportHint(doc: Document): { sport: Sport; confident: boolean } {
       return { sport: "ride", confident: true };
     case "swimming":
       return { sport: "swim", confident: true };
+    case "rowing":
+      return { sport: "row", confident: true };
     case "walking":
       return { sport: "walk", confident: true };
     default:

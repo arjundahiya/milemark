@@ -228,7 +228,7 @@ export function SettingsPanel() {
           <Button asChild variant="outline" className="rounded-full">
             <Link href="/import">
               <Upload aria-hidden="true" />
-              Import GPX / TCX
+              Import data
             </Link>
           </Button>
           <Button

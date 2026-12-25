@@ -1,6 +1,6 @@
 import Dexie, { type Table } from "dexie";
 
-export type Sport = "run" | "ride" | "walk" | "swim";
+export type Sport = "run" | "ride" | "walk" | "swim" | "row";
 
 export type ActivitySource = "manual" | "gpx" | "tcx" | "fit" | "demo";
 

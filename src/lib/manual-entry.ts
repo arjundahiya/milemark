@@ -2,7 +2,7 @@ import {
   formatDistance,
   formatDuration,
   formatElevation,
-  formatPace,
+  formatPaceFor,
   MI_M,
   M_PER_FT,
   type Units,
@@ -117,10 +117,12 @@ function elevationToMeters(value: number, units: Units): number {
 export function parseDurationSec(text: string): number | null {
   const match = DURATION_PATTERN.exec(text.trim());
   if (!match) return null;
-  const hours = Number(match[1] ?? "0");
-  const minutes = Number(match[2] ?? "0");
-  const seconds = Number(match[3] ?? "0");
-  return hours * 3600 + minutes * 60 + seconds;
+  if (match[3] === undefined) {
+    return Number(match[1]) * 60 + Number(match[2]);
+  }
+  return (
+    Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
+  );
 }
 
 export function parseElevationValue(text: string): number | null {
@@ -144,12 +146,12 @@ export function draftPreview(
     return null;
   }
   const distanceM = distanceToMeters(distanceValue, units);
-  const elevationText = draft.elevation.trim();
+  const elevationText = draft.sport === "row" ? "" : draft.elevation.trim();
   const elevationParsed = elevationText
     ? parseElevationValue(elevationText)
     : null;
   return {
-    pace: formatPace(durationSec / distanceM, units),
+    pace: formatPaceFor(draft.sport, durationSec / distanceM, units),
     distance: formatDistance(distanceM, units),
     duration: formatDuration(durationSec),
     calories: Math.round((durationSec / 60) * KCAL_PER_MIN[draft.sport]),
@@ -215,7 +217,7 @@ export function validateDraft(
     units === "imperial"
       ? Math.round(MAX_ELEVATION_M / M_PER_FT)
       : MAX_ELEVATION_M;
-  const elevationText = draft.elevation.trim();
+  const elevationText = draft.sport === "row" ? "" : draft.elevation.trim();
   if (elevationText) {
     const parsed = parseElevationValue(elevationText);
     if (parsed === null) {

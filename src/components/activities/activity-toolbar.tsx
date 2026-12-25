@@ -38,6 +38,7 @@ const SPORT_PILLS: { value: SportFilter; label: string }[] = [
   { value: "ride", label: SPORT_LABEL.ride },
   { value: "walk", label: SPORT_LABEL.walk },
   { value: "swim", label: SPORT_LABEL.swim },
+  { value: "row", label: SPORT_LABEL.row },
 ];
 
 const RANGE_OPTIONS: { value: RangeFilter; label: string }[] = [

@@ -25,7 +25,7 @@ import {
   formatDay,
   formatDistance,
   formatElevation,
-  formatPace,
+  formatPaceFor,
   SPORT_LABEL,
   type Units,
 } from "@/lib/format";
@@ -44,7 +44,7 @@ import {
 import { EmptyState } from "@/components/states/empty-state";
 import { ErrorState } from "@/components/states/error-state";
 
-const SPORT_ORDER: Sport[] = ["run", "ride", "walk", "swim"];
+const SPORT_ORDER: Sport[] = ["run", "ride", "walk", "swim", "row"];
 
 export function RecordsBoard() {
   const units = useUnits();
@@ -274,7 +274,7 @@ function RecordCards({
         <RecordCard
           icon={Timer}
           label="Fastest pace"
-          value={pace ? formatPace(pace.secPerMeter, units) : "—"}
+          value={pace ? formatPaceFor(pace.activity.sport, pace.secPerMeter, units) : "—"}
           activity={pace?.activity}
           context={
             pace ? (
@@ -348,7 +348,7 @@ function SportTable({
                   </TableCell>
                   <TableCell className="numeral text-right">
                     {recs.fastestPace
-                      ? formatPace(recs.fastestPace.secPerMeter, units)
+                      ? formatPaceFor(sport, recs.fastestPace.secPerMeter, units)
                       : "—"}
                   </TableCell>
                   <TableCell className="numeral pr-5 text-right">

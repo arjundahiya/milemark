@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-const SPORTS: Sport[] = ["run", "ride", "walk", "swim"];
+const SPORTS: Sport[] = ["run", "ride", "walk", "swim", "row"];
 
 const FIELD_ORDER: DraftFieldError[] = [
   "name",
@@ -170,7 +170,9 @@ export function ActivityForm() {
                   key={sport}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => update({ sport })}
+                  onClick={() =>
+                    update(sport === "row" ? { sport, elevation: "" } : { sport })
+                  }
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
                     active
@@ -262,30 +264,32 @@ export function ActivityForm() {
             />
           </Field>
 
-          <Field
-            label="Elevation gain"
-            htmlFor="af-elevation"
-            hint="optional"
-            error={errors.elevation}
-          >
-            <div className="relative">
-              <Input
-                id="af-elevation"
-                inputMode="numeric"
-                value={draft.elevation}
-                onChange={(event) => update({ elevation: event.target.value })}
-                placeholder="0"
-                className="pr-8"
-                aria-invalid={errors.elevation ? true : undefined}
-                aria-describedby={
-                  errors.elevation ? "af-elevation-error" : undefined
-                }
-              />
-              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                {units === "imperial" ? "ft" : "m"}
-              </span>
-            </div>
-          </Field>
+          {draft.sport !== "row" && (
+            <Field
+              label="Elevation gain"
+              htmlFor="af-elevation"
+              hint="optional"
+              error={errors.elevation}
+            >
+              <div className="relative">
+                <Input
+                  id="af-elevation"
+                  inputMode="numeric"
+                  value={draft.elevation}
+                  onChange={(event) => update({ elevation: event.target.value })}
+                  placeholder="0"
+                  className="pr-8"
+                  aria-invalid={errors.elevation ? true : undefined}
+                  aria-describedby={
+                    errors.elevation ? "af-elevation-error" : undefined
+                  }
+                />
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                  {units === "imperial" ? "ft" : "m"}
+                </span>
+              </div>
+            </Field>
+          )}
 
           <Field
             label="Notes"

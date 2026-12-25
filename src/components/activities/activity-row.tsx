@@ -5,7 +5,7 @@ import {
   formatDistance,
   formatDuration,
   formatElevation,
-  formatPace,
+  formatPaceFor,
   SPORT_LABEL,
 } from "@/lib/format";
 import { useUnits } from "@/hooks/use-units";
@@ -35,12 +35,14 @@ export function ActivityRow({ activity }: { activity: Activity }) {
             {formatDistance(activity.distanceM, units)}
           </span>
           <span className="numeral block text-xs text-muted-foreground">
-            {formatPace(activity.durationSec / Math.max(1, activity.distanceM), units)}
+            {formatPaceFor(activity.sport, activity.durationSec / Math.max(1, activity.distanceM), units)}
           </span>
         </span>
-        <span className="numeral hidden w-20 text-right text-sm text-muted-foreground lg:block">
-          {formatElevation(activity.elevationGainM, units)}
-        </span>
+        {activity.sport !== "row" && (
+          <span className="numeral hidden w-20 text-right text-sm text-muted-foreground lg:block">
+            {formatElevation(activity.elevationGainM, units)}
+          </span>
+        )}
         <span className="numeral w-16 text-right text-sm text-muted-foreground">
           {formatDuration(activity.durationSec)}
         </span>

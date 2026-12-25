@@ -5,6 +5,7 @@ export const PACE_MIN_M: Record<Sport, number> = {
   ride: 10000,
   walk: 3000,
   swim: 1000,
+  row: 2000,
 };
 
 export interface DistanceRecord {
@@ -33,7 +34,7 @@ export interface RecordSet {
   perSport: Record<Sport, SportRecords>;
 }
 
-const SPORTS: Sport[] = ["run", "ride", "walk", "swim"];
+const SPORTS: Sport[] = ["run", "ride", "walk", "swim", "row"];
 
 export function computeRecords(activities: Activity[]): RecordSet {
   const perSport = {} as Record<Sport, SportRecords>;
@@ -72,14 +73,16 @@ export function computeRecords(activities: Activity[]): RecordSet {
     }
 
     if (
-      !bucket.biggestClimb ||
-      activity.elevationGainM > bucket.biggestClimb.meters
+      activity.elevationGainM > 0 &&
+      (!bucket.biggestClimb ||
+        activity.elevationGainM > bucket.biggestClimb.meters)
     ) {
       bucket.biggestClimb = { activity, meters: activity.elevationGainM };
     }
     if (
-      !overall.biggestClimb ||
-      activity.elevationGainM > overall.biggestClimb.meters
+      activity.elevationGainM > 0 &&
+      (!overall.biggestClimb ||
+        activity.elevationGainM > overall.biggestClimb.meters)
     ) {
       overall.biggestClimb = { activity, meters: activity.elevationGainM };
     }

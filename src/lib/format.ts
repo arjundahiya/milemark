@@ -34,6 +34,26 @@ export function formatPace(
   return `${minutes}:${String(seconds).padStart(2, "0")} ${suffix}`;
 }
 
+export function formatRowPace(secPerMeter: number | undefined): string {
+  if (!secPerMeter || !Number.isFinite(secPerMeter) || secPerMeter <= 0) {
+    return "—";
+  }
+  const secPer500 = secPerMeter * 500;
+  const minutes = Math.floor(secPer500 / 60);
+  const seconds = Math.round(secPer500 % 60);
+  if (seconds === 60) return `${minutes + 1}:00 /500m`;
+  return `${minutes}:${String(seconds).padStart(2, "0")} /500m`;
+}
+
+export function formatPaceFor(
+  sport: Sport,
+  secPerMeter: number | undefined,
+  units: Units
+): string {
+  if (sport === "row") return formatRowPace(secPerMeter);
+  return formatPace(secPerMeter, units);
+}
+
 export function formatElevation(meters: number, units: Units): string {
   const value = units === "imperial" ? meters / M_PER_FT : meters;
   return `${grouped.format(Math.round(value))} ${units === "imperial" ? "ft" : "m"}`;
@@ -88,4 +108,5 @@ export const SPORT_LABEL: Record<Sport, string> = {
   ride: "Ride",
   walk: "Walk",
   swim: "Swim",
+  row: "Row",
 };
