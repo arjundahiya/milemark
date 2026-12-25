@@ -1,0 +1,160 @@
+import type { Activity, Sport } from "./db";
+
+export const PACE_MIN_M: Record<Sport, number> = {
+  run: 5000,
+  ride: 10000,
+  walk: 3000,
+  swim: 1000,
+};
+
+export interface DistanceRecord {
+  activity: Activity;
+  meters: number;
+}
+
+export interface PaceRecord {
+  activity: Activity;
+  secPerMeter: number;
+}
+
+export interface ClimbRecord {
+  activity: Activity;
+  meters: number;
+}
+
+export interface SportRecords {
+  longestDistance?: DistanceRecord;
+  fastestPace?: PaceRecord;
+  biggestClimb?: ClimbRecord;
+}
+
+export interface RecordSet {
+  overall: SportRecords;
+  perSport: Record<Sport, SportRecords>;
+}
+
+const SPORTS: Sport[] = ["run", "ride", "walk", "swim"];
+
+export function computeRecords(activities: Activity[]): RecordSet {
+  const perSport = {} as Record<Sport, SportRecords>;
+  for (const sport of SPORTS) {
+    perSport[sport] = {};
+  }
+  const overall: SportRecords = {};
+
+  for (const activity of activities) {
+    const bucket = perSport[activity.sport];
+
+    if (
+      !bucket.longestDistance ||
+      activity.distanceM > bucket.longestDistance.meters
+    ) {
+      bucket.longestDistance = { activity, meters: activity.distanceM };
+    }
+    if (
+      !overall.longestDistance ||
+      activity.distanceM > overall.longestDistance.meters
+    ) {
+      overall.longestDistance = { activity, meters: activity.distanceM };
+    }
+
+    if (activity.distanceM >= PACE_MIN_M[activity.sport]) {
+      const secPerMeter = activity.durationSec / activity.distanceM;
+      if (!bucket.fastestPace || secPerMeter < bucket.fastestPace.secPerMeter) {
+        bucket.fastestPace = { activity, secPerMeter };
+      }
+      if (
+        !overall.fastestPace ||
+        secPerMeter < overall.fastestPace.secPerMeter
+      ) {
+        overall.fastestPace = { activity, secPerMeter };
+      }
+    }
+
+    if (
+      !bucket.biggestClimb ||
+      activity.elevationGainM > bucket.biggestClimb.meters
+    ) {
+      bucket.biggestClimb = { activity, meters: activity.elevationGainM };
+    }
+    if (
+      !overall.biggestClimb ||
+      activity.elevationGainM > overall.biggestClimb.meters
+    ) {
+      overall.biggestClimb = { activity, meters: activity.elevationGainM };
+    }
+  }
+
+  return { overall, perSport };
+}
+
+export interface Streaks {
+  current: number;
+  longest: number;
+  activeDays: number;
+  activeToday: boolean;
+  lastActivityAt?: number;
+}
+
+function addDays(date: Date, delta: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + delta);
+  return next;
+}
+
+function dayStart(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+export function computeStreaks(activities: Activity[]): Streaks {
+  if (!activities.length) {
+    return { current: 0, longest: 0, activeDays: 0, activeToday: false };
+  }
+
+  let lastActivityAt = activities[0].startedAt;
+  const dayStarts = new Set<number>();
+  for (const activity of activities) {
+    if (activity.startedAt > lastActivityAt) {
+      lastActivityAt = activity.startedAt;
+    }
+    dayStarts.add(dayStart(new Date(activity.startedAt)));
+  }
+
+  const days = Array.from(dayStarts).sort((a, b) => a - b);
+
+  let longest = 1;
+  let run = 1;
+  for (let i = 1; i < days.length; i++) {
+    const expected = dayStart(addDays(new Date(days[i - 1]), 1));
+    if (days[i] === expected) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else {
+      run = 1;
+    }
+  }
+
+  const today = dayStart(new Date());
+  const lastDay = days[days.length - 1];
+  const activeToday = lastDay === today;
+  let current = 0;
+  if (activeToday || lastDay === dayStart(addDays(new Date(), -1))) {
+    current = 1;
+    for (let i = days.length - 2; i >= 0; i--) {
+      const expected = dayStart(addDays(new Date(days[i + 1]), -1));
+      if (days[i] === expected) {
+        current += 1;
+      } else {
+        break;
+      }
+    }
+  }
+
+  return {
+    current,
+    longest,
+    activeDays: days.length,
+    activeToday,
+    lastActivityAt,
+  };
+}
