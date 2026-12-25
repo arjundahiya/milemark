@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#0b0d10"/>
+  <g transform="translate(14 79)">
+    <path d="M96 340 L208 198 L286 292 L416 132" fill="none" stroke="#ccff00" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="520" y="299" font-family="Helvetica, Arial, sans-serif" font-size="124" font-weight="700" letter-spacing="-3" fill="#ffffff">Milemark</text>
+  <text x="524" y="366" font-family="Helvetica, Arial, sans-serif" font-size="33" fill="#9aa3b2">Private fitness tracking for runs, rides,</text>
+  <text x="524" y="412" font-family="Helvetica, Arial, sans-serif" font-size="33" fill="#9aa3b2">walks and swims — all on your device.</text>
+</svg>

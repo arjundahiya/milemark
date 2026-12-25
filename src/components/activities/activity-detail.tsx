@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, CircleX, FileDown } from "lucide-react";
 import { db, type Activity } from "@/lib/db";
@@ -96,6 +97,11 @@ function DetailSkeleton() {
 
 function DetailContent({ activity }: { activity: Activity }) {
   const units = useUnits();
+
+  useEffect(() => {
+    const title = activity.name ?? SPORT_LABEL[activity.sport];
+    document.title = `${title} · ${formatDay(activity.startedAt)} · Milemark`;
+  }, [activity]);
   const hasElevation = activity.elevationMinM !== undefined;
   const stats: { label: string; value: string; sub?: string }[] = [
     {

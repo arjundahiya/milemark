@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Milemark
 
-## Getting Started
+Private, offline-first fitness tracking for runs, rides, walks and swims. No accounts, no social feed, no backend — everything lives in your browser and never leaves your device.
 
-First, run the development server:
+## Features
+
+- **Activity log** — searchable, filterable list of sessions with distance, pace and duration
+- **Dashboard** — recent activity, this week's distance and a weekly goal with live progress
+- **Activity detail** — route map, elevation and heart-rate charts, kilometre splits, per-activity GPX export
+- **Manual entry** — log a session in seconds when you don't have a GPS device
+- **GPX & TCX import** — drop in files from Strava, Garmin and friends, with a preview and validation before anything is saved
+- **Records** — personal bests (longest distance, fastest pace, biggest climbs) and activity streaks
+- **Metric / imperial** — one switch reformats every distance, pace and elevation
+- **Dark, light and system themes**
+- **Offline-first PWA** — installable; a service worker caches the app shell so the app keeps working without a network (your data is local anyway)
+- **Your data, portable** — full JSON export, per-activity GPX export, demo data seeding and reset, delete-all
+
+## Privacy & data
+
+- Single-user by design: no sign-up, no server, no analytics, no cookies beyond theme preference.
+- All activities, goals and settings are stored in your browser's IndexedDB (database `milemark`).
+- Clearing site data — or switching browser or device — starts from scratch. Export JSON from **Settings** first if you want to keep your history.
+- Demo activities are tagged `source: "demo"` and can be reset or deleted at any time from **Settings**.
+
+## Getting started
+
+Requires Node.js 20 or newer.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. The first visit offers to seed twelve weeks of demo data so the app isn't empty — you can reset or delete it from Settings at any time.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Production:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run build
+npm start
+```
 
-## Learn More
+Note: the service worker only registers in production builds, so offline mode is inactive under `npm run dev`.
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the dev server with hot reload |
+| `npm run build` | Create an optimized production build |
+| `npm start` | Serve the production build |
+| `npm run lint` | Run ESLint |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deployment
 
-## Deploy on Vercel
+Standard Next.js deployment: `npm run build`, then `npm start` — or any platform that runs Next.js, such as Vercel.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Social preview (`og:image`) URLs are built from `metadataBase`, which defaults to `https://milemark-omega.vercel.app`. When deploying elsewhere or adding a custom domain, set the `NEXT_PUBLIC_SITE_URL` environment variable at build time.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Tech stack
+
+- [Next.js](https://nextjs.org) (App Router) + React + TypeScript
+- Tailwind CSS with shadcn/ui-style primitives built on Radix
+- [Dexie](https://dexie.org) (IndexedDB wrapper) with `liveQuery` for reactive UI
+- [next-themes](https://github.com/pacocoursey/next-themes) for theme handling
+
+## Project structure
+
+```
+src/
+  app/                  routes: dashboard, /activities, /records, /import, /settings
+  components/           UI primitives and feature components
+    activities/         log, detail, charts, map, splits, forms
+    dashboard/          summaries, weekly goal, recent activity
+    shell/              nav, theme toggle, page transitions
+    states/             empty / error / loading states
+  hooks/                useLiveQuery, useUnits
+  lib/                  db (Dexie schema), format (units), stats, goals,
+                        file-import, gpx-export, demo data
+public/
+  sw.js                 service worker (offline app shell)
+  icons/                app icons (SVG + PNG)
+  og.png                social preview image
+```
+
+## Roadmap
+
+- FIT file import
+- Goal history and long-term trends
+- More export formats (CSV, KML)

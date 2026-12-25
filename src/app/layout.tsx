@@ -15,6 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL || "https://milemark-omega.vercel.app"
+  ),
   title: {
     default: "Milemark",
     template: "%s · Milemark",
@@ -22,6 +25,35 @@ export const metadata: Metadata = {
   description:
     "Private fitness tracking for runs, rides, walks and swims. Everything stays on your device.",
   applicationName: "Milemark",
+  openGraph: {
+    title: "Milemark",
+    description:
+      "Private fitness tracking for runs, rides, walks and swims. Everything stays on your device.",
+    siteName: "Milemark",
+    type: "website",
+    images: [
+      {
+        url: "/og.png",
+        width: 1200,
+        height: 630,
+        alt: "Milemark — private fitness tracking",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Milemark",
+    description:
+      "Private fitness tracking for runs, rides, walks and swims. Everything stays on your device.",
+    images: [
+      {
+        url: "/og.png",
+        width: 1200,
+        height: 630,
+        alt: "Milemark — private fitness tracking",
+      },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
