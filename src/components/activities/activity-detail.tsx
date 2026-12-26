@@ -277,7 +277,7 @@ function DetailContent({ activity }: { activity: Activity }) {
         ))}
       </dl>
 
-      <RouteMap route={activity.route} />
+      <RouteMap route={activity.route} splits={activity.splits} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ElevationChart route={activity.route} />

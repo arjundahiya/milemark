@@ -1,4 +1,4 @@
-import type { Activity, Sport } from "./db";
+import type { Activity, Sport, TrackPoint } from "./db";
 
 export const PACE_MIN_M: Record<Sport, number> = {
   run: 5000,
@@ -160,4 +160,81 @@ export function computeStreaks(activities: Activity[]): Streaks {
     activeToday,
     lastActivityAt,
   };
+}
+
+export const RECORD_DISTANCES: Record<Sport, number[]> = {
+  run: [5000, 10000, 21097.5, 42195],
+  ride: [20000, 50000, 100000],
+  walk: [5000, 10000],
+  swim: [400, 800, 1500],
+  row: [2000, 5000, 10000],
+};
+
+export interface DistanceRecordEntry {
+  sport: Sport;
+  meters: number;
+  activity: Activity;
+  elapsedSec: number;
+  secPerMeter: number;
+}
+
+function elapsedAtDistance(
+  route: TrackPoint[],
+  target: number
+): number | undefined {
+  const start = route[0].t;
+  for (let i = 1; i < route.length; i++) {
+    const before = route[i - 1];
+    const after = route[i];
+    if (before.distance === undefined || after.distance === undefined) {
+      continue;
+    }
+    if (before.distance <= target && target <= after.distance) {
+      const span = after.distance - before.distance;
+      const fraction = span > 0 ? (target - before.distance) / span : 1;
+      return before.t + fraction * (after.t - before.t) - start;
+    }
+  }
+  return undefined;
+}
+
+export function computeDistanceRecords(
+  activities: Activity[]
+): DistanceRecordEntry[] {
+  const best = new Map<string, DistanceRecordEntry>();
+  for (const activity of activities) {
+    const route = activity.route;
+    if (route.length < 2) continue;
+    let total = 0;
+    let complete = true;
+    for (const point of route) {
+      if (point.distance === undefined) {
+        complete = false;
+        break;
+      }
+      total = point.distance;
+    }
+    if (!complete) continue;
+    for (const meters of RECORD_DISTANCES[activity.sport]) {
+      if (total < meters) continue;
+      const elapsedSec = elapsedAtDistance(route, meters);
+      if (elapsedSec === undefined) continue;
+      const secPerMeter = elapsedSec / meters;
+      const key = `${activity.sport}:${meters}`;
+      const existing = best.get(key);
+      if (!existing || secPerMeter < existing.secPerMeter) {
+        best.set(key, {
+          sport: activity.sport,
+          meters,
+          activity,
+          elapsedSec,
+          secPerMeter,
+        });
+      }
+    }
+  }
+  return [...best.values()].sort((a, b) => {
+    const bySport = SPORTS.indexOf(a.sport) - SPORTS.indexOf(b.sport);
+    return bySport !== 0 ? bySport : a.meters - b.meters;
+  });
 }

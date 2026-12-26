@@ -6,6 +6,7 @@ import { BackupNudge } from "@/components/dashboard/backup-nudge";
 import { RecentActivities } from "@/components/dashboard/recent-activities";
 import { WeeklyGoal } from "@/components/dashboard/weekly-goal";
 import { YearHeatmap } from "@/components/dashboard/year-heatmap";
+import { YearReviewCard } from "@/components/dashboard/year-review-card";
 import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -29,6 +30,7 @@ export default function DashboardPage() {
       <BackupNudge />
       <WeeklyGoal />
       <YearHeatmap />
+      <YearReviewCard />
       <RecentActivities />
     </div>
   );

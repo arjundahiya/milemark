@@ -1,5 +1,18 @@
-import type { TrackPoint } from "@/lib/db";
+"use client";
+
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import { Map } from "lucide-react";
+import type { Split, TrackPoint } from "@/lib/db";
 import { buildLinePath } from "@/lib/svg-chart";
+import { Button } from "@/components/ui/button";
+
+const RouteLeafletMap = dynamic(() => import("./route-map-leaflet"), {
+  ssr: false,
+  loading: () => (
+    <div className="h-72 w-full animate-pulse rounded-xl bg-muted sm:h-96" />
+  ),
+});
 
 const VIEW_WIDTH = 800;
 const VIEW_HEIGHT = 460;
@@ -47,63 +60,88 @@ function projectRoute(route: TrackPoint[]): RouteGeometry | null {
   return { path: buildLinePath(points), start: points[0] };
 }
 
-export function RouteMap({ route }: { route: TrackPoint[] }) {
+export function RouteMap({
+  route,
+  splits,
+}: {
+  route: TrackPoint[];
+  splits: Split[];
+}) {
+  const [mapEnabled, setMapEnabled] = useState(false);
   const geometry = projectRoute(route);
   return (
     <section className="overflow-hidden rounded-2xl border border-border/60 bg-card">
-      <header className="border-b border-border/60 px-5 py-3.5">
+      <header className="flex items-center justify-between gap-3 border-b border-border/60 px-5 py-3.5">
         <h2 className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
           Route
         </h2>
+        {geometry && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 rounded-full px-2.5 text-xs text-muted-foreground"
+            onClick={() => setMapEnabled((value) => !value)}
+            aria-pressed={mapEnabled}
+          >
+            <Map className="h-3.5 w-3.5" aria-hidden="true" />
+            {mapEnabled ? "Hide map" : "Show map"}
+          </Button>
+        )}
       </header>
       <div className="p-3 sm:p-4">
         {geometry ? (
-          <svg
-            viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-            className="h-auto w-full"
-            role="img"
-            aria-label="Route map of the activity"
-          >
-            <g stroke="var(--muted-foreground)" strokeOpacity="0.12" strokeWidth="1">
-              {Array.from({ length: GRID_COLUMNS - 1 }).map((_, index) => {
-                const x = (VIEW_WIDTH / GRID_COLUMNS) * (index + 1);
-                return (
-                  <line key={`v${index}`} x1={x} y1="0" x2={x} y2={VIEW_HEIGHT} />
-                );
-              })}
-              {Array.from({ length: GRID_ROWS - 1 }).map((_, index) => {
-                const y = (VIEW_HEIGHT / GRID_ROWS) * (index + 1);
-                return (
-                  <line key={`h${index}`} x1="0" y1={y} x2={VIEW_WIDTH} y2={y} />
-                );
-              })}
-            </g>
-            <path
-              d={geometry.path}
-              fill="none"
-              stroke="var(--primary)"
-              strokeWidth="7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity="0.16"
-            />
-            <path
-              d={geometry.path}
-              fill="none"
-              stroke="var(--primary)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <circle
-              cx={geometry.start.x}
-              cy={geometry.start.y}
-              r="5"
-              fill="var(--primary)"
-              stroke="var(--card)"
-              strokeWidth="2.5"
-            />
-          </svg>
+          mapEnabled ? (
+            <div className="h-72 overflow-hidden rounded-xl sm:h-96">
+              <RouteLeafletMap route={route} splits={splits} />
+            </div>
+          ) : (
+            <svg
+              viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+              className="h-auto w-full"
+              role="img"
+              aria-label="Route map of the activity"
+            >
+              <g stroke="var(--muted-foreground)" strokeOpacity="0.12" strokeWidth="1">
+                {Array.from({ length: GRID_COLUMNS - 1 }).map((_, index) => {
+                  const x = (VIEW_WIDTH / GRID_COLUMNS) * (index + 1);
+                  return (
+                    <line key={`v${index}`} x1={x} y1="0" x2={x} y2={VIEW_HEIGHT} />
+                  );
+                })}
+                {Array.from({ length: GRID_ROWS - 1 }).map((_, index) => {
+                  const y = (VIEW_HEIGHT / GRID_ROWS) * (index + 1);
+                  return (
+                    <line key={`h${index}`} x1="0" y1={y} x2={VIEW_WIDTH} y2={y} />
+                  );
+                })}
+              </g>
+              <path
+                d={geometry.path}
+                fill="none"
+                stroke="var(--primary)"
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.16"
+              />
+              <path
+                d={geometry.path}
+                fill="none"
+                stroke="var(--primary)"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle
+                cx={geometry.start.x}
+                cy={geometry.start.y}
+                r="5"
+                fill="var(--primary)"
+                stroke="var(--card)"
+                strokeWidth="2.5"
+              />
+            </svg>
+          )
         ) : (
           <p className="flex h-48 items-center justify-center text-sm text-muted-foreground">
             No route data for this activity.

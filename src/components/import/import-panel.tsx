@@ -489,7 +489,7 @@ export function ImportPanel() {
             </dl>
           </section>
 
-          <RouteMap route={preview.route} />
+          <RouteMap route={preview.route} splits={displaySplits} />
 
           <div className="flex flex-col items-stretch justify-end gap-2 sm:flex-row sm:items-center">
             <Button variant="ghost" onClick={reset}>

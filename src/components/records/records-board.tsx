@@ -16,14 +16,17 @@ import {
 import { db, type Activity, type Sport } from "@/lib/db";
 import { useLiveQuery } from "@/hooks/use-live-query";
 import {
+  computeDistanceRecords,
   computeRecords,
   computeStreaks,
+  type DistanceRecordEntry,
   type SportRecords,
   type Streaks,
 } from "@/lib/records";
 import {
   formatDay,
   formatDistance,
+  formatDuration,
   formatElevation,
   formatPaceFor,
   SPORT_LABEL,
@@ -58,6 +61,7 @@ export function RecordsBoard() {
       all,
       records: computeRecords(all),
       streaks: computeStreaks(all),
+      distanceRecords: computeDistanceRecords(all),
     };
   }, [activities]);
 
@@ -92,6 +96,10 @@ export function RecordsBoard() {
     <div className="space-y-8">
       <StreakBand streaks={computed.streaks} />
       <RecordCards records={computed.records.overall} units={units} />
+      <DistanceRecordsTable
+        records={computed.distanceRecords}
+        units={units}
+      />
       <SportTable perSport={computed.records.perSport} units={units} />
     </div>
   );
@@ -362,6 +370,82 @@ function SportTable({
           </TableBody>
         </Table>
       </div>
+    </section>
+  );
+}
+
+function distanceLabel(meters: number, sport: Sport, units: Units): string {
+  if (sport === "run") {
+    if (meters === 21097.5) return "Half marathon";
+    if (meters === 42195) return "Marathon";
+  }
+  return formatDistance(meters, units);
+}
+
+function DistanceRecordsTable({
+  records,
+  units,
+}: {
+  records: DistanceRecordEntry[];
+  units: Units;
+}) {
+  if (!records.length) return null;
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-medium uppercase tracking-[0.14em] text-muted-foreground">
+        Best by distance
+      </h2>
+      <div className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Sport</TableHead>
+              <TableHead className="text-right">Distance</TableHead>
+              <TableHead className="text-right">Time</TableHead>
+              <TableHead className="text-right">Pace</TableHead>
+              <TableHead className="pr-5 text-right">Set on</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {records.map((record) => (
+              <TableRow
+                key={`${record.sport}:${record.meters}`}
+              >
+                <TableCell className="pl-5">
+                  <span className="flex items-center gap-2 font-medium">
+                    <SportIcon
+                      sport={record.sport}
+                      className="size-4 text-muted-foreground"
+                    />
+                    {SPORT_LABEL[record.sport]}
+                  </span>
+                </TableCell>
+                <TableCell className="numeral text-right">
+                  {distanceLabel(record.meters, record.sport, units)}
+                </TableCell>
+                <TableCell className="numeral text-right">
+                  {formatDuration(record.elapsedSec)}
+                </TableCell>
+                <TableCell className="numeral text-right">
+                  {formatPaceFor(record.sport, record.secPerMeter, units)}
+                </TableCell>
+                <TableCell className="pr-5 text-right">
+                  <Link
+                    href={`/activities/${record.activity.uuid}`}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {formatDay(record.activity.startedAt)}
+                  </Link>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Interpolated from GPS tracks — only activities with a recorded route
+        count.
+      </p>
     </section>
   );
 }

@@ -23,12 +23,16 @@ function isMobileSharePlatform(): boolean {
   ).userAgentData?.mobile === true;
 }
 
-export function ShareButton({
-  activity,
-  units,
+export function CardShareButton({
+  render,
+  fileName,
+  title,
+  text,
 }: {
-  activity: Activity;
-  units: Units;
+  render: () => Promise<Blob>;
+  fileName: string;
+  title: string;
+  text: string;
 }) {
   const [sharing, setSharing] = useState(false);
 
@@ -36,19 +40,11 @@ export function ShareButton({
     if (sharing) return;
     setSharing(true);
     try {
-      const blob = await renderShareCard(activity, units);
-      const fileName = shareFileName(activity);
+      const blob = await render();
       const file = new File([blob], fileName, { type: "image/png" });
       if (isMobileSharePlatform() && navigator.canShare?.({ files: [file] })) {
         try {
-          await navigator.share({
-            files: [file],
-            title: activity.name ?? SPORT_LABEL[activity.sport],
-            text: `${formatDay(activity.startedAt)} · ${formatDistance(
-              activity.distanceM,
-              units
-            )} · ${SPORT_LABEL[activity.sport]}`,
-          });
+          await navigator.share({ files: [file], title, text });
           return;
         } catch (error) {
           if (error instanceof DOMException && error.name === "AbortError") {
@@ -75,5 +71,25 @@ export function ShareButton({
       <Share2 className="h-4 w-4" aria-hidden="true" />
       {sharing ? "Preparing…" : "Share"}
     </Button>
+  );
+}
+
+export function ShareButton({
+  activity,
+  units,
+}: {
+  activity: Activity;
+  units: Units;
+}) {
+  return (
+    <CardShareButton
+      render={() => renderShareCard(activity, units)}
+      fileName={shareFileName(activity)}
+      title={activity.name ?? SPORT_LABEL[activity.sport]}
+      text={`${formatDay(activity.startedAt)} · ${formatDistance(
+        activity.distanceM,
+        units
+      )} · ${SPORT_LABEL[activity.sport]}`}
+    />
   );
 }

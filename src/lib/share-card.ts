@@ -1,4 +1,5 @@
 import type { Activity, HrSample, TrackPoint } from "./db";
+import type { YearSummary } from "./year-review";
 import {
   formatDay,
   formatDistance,
@@ -304,6 +305,133 @@ export async function renderShareCard(
       drawStat(ctx, columns[index], 330, stat.label, stat.value);
     });
   }
+
+  return canvasToBlob(canvas);
+}
+
+const MONTH_INITIALS = [
+  "J",
+  "F",
+  "M",
+  "A",
+  "M",
+  "J",
+  "J",
+  "A",
+  "S",
+  "O",
+  "N",
+  "D",
+];
+
+export function yearCardFileName(year: number): string {
+  return `milemark-${year}.png`;
+}
+
+export async function renderYearCard(
+  summary: YearSummary,
+  units: Units
+): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  canvas.width = SHARE_CARD_WIDTH;
+  canvas.height = SHARE_CARD_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is not available in this browser");
+  ctx.textBaseline = "top";
+
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, SHARE_CARD_WIDTH, SHARE_CARD_HEIGHT);
+
+  ctx.fillStyle = BRAND;
+  ctx.font = font(600, 22);
+  ctx.fillText("MILEMARK · YEAR IN REVIEW", 72, 88);
+
+  ctx.fillStyle = TEXT;
+  ctx.font = font(700, 88);
+  ctx.fillText(String(summary.year), 72, 124);
+
+  ctx.fillStyle = MUTED;
+  ctx.font = font(400, 26);
+  ctx.fillText(
+    `${formatDay(summary.firstAt)} – ${formatDay(summary.lastAt)}`,
+    72,
+    238
+  );
+
+  const stats: { label: string; value: string }[] = [
+    { label: "Distance", value: formatDistance(summary.distanceM, units) },
+    { label: "Activities", value: String(summary.count) },
+    { label: "Moving time", value: formatDuration(summary.durationSec) },
+    { label: "Active days", value: String(summary.activeDays) },
+    {
+      label: "Elevation",
+      value: formatElevation(summary.elevationGainM, units),
+    },
+    { label: "Longest", value: formatDistance(summary.longestM, units) },
+  ];
+  const statPositions: [number, number][] = [
+    [72, 300],
+    [352, 300],
+    [72, 396],
+    [352, 396],
+    [72, 492],
+    [352, 492],
+  ];
+  stats.forEach((stat, index) => {
+    const [x, y] = statPositions[index];
+    drawStat(ctx, x, y, stat.label, stat.value);
+  });
+
+  const panel: Box = { x: 648, y: 72, w: 480, h: 486 };
+  roundedRectPath(ctx, panel.x, panel.y, panel.w, panel.h, 28);
+  ctx.fillStyle = PANEL;
+  ctx.fill();
+  ctx.strokeStyle = PANEL_BORDER;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = MUTED;
+  ctx.font = font(600, 18);
+  ctx.fillText("MONTHLY DISTANCE", panel.x + 28, panel.y + 28);
+
+  const box: Box = {
+    x: panel.x + 36,
+    y: panel.y + 96,
+    w: panel.w - 72,
+    h: panel.h - 176,
+  };
+  const maxM = Math.max(...summary.monthlyM, 1);
+  const yScale = scaleLinear([0, maxM], [box.y + box.h, box.y]);
+  const slot = box.w / 12;
+  const barW = slot * 0.56;
+  summary.monthlyM.forEach((meters, month) => {
+    const x = box.x + slot * month + (slot - barW) / 2;
+    const baseline = box.y + box.h;
+    ctx.fillStyle = MUTED;
+    ctx.font = font(600, 14);
+    ctx.textAlign = "center";
+    ctx.fillText(MONTH_INITIALS[month], x + barW / 2, baseline + 14);
+    ctx.textAlign = "left";
+    if (meters <= 0) {
+      ctx.fillStyle = PANEL_BORDER;
+      ctx.fillRect(x, baseline - 2, barW, 2);
+      return;
+    }
+    const y = yScale(meters);
+    const height = Math.max(4, baseline - y);
+    const gradient = ctx.createLinearGradient(0, y, 0, baseline);
+    gradient.addColorStop(0, BRAND);
+    gradient.addColorStop(1, "oklch(0.84 0.21 126 / 0.3)");
+    ctx.fillStyle = gradient;
+    roundedRectPath(
+      ctx,
+      x,
+      baseline - height,
+      barW,
+      height,
+      Math.min(4, height / 2)
+    );
+    ctx.fill();
+  });
 
   return canvasToBlob(canvas);
 }

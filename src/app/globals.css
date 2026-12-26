@@ -194,3 +194,32 @@
     scroll-behavior: auto !important;
   }
 }
+
+.leaflet-container {
+  background: transparent;
+  font-family: inherit;
+}
+
+.leaflet-container .leaflet-control-attribution {
+  background: color-mix(in oklab, var(--card) 85%, transparent);
+  color: var(--muted-foreground);
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--muted-foreground);
+}
+
+.dark .leaflet-container .leaflet-control-attribution a {
+  color: var(--brand);
+}
+
+.dark .leaflet-container .leaflet-bar {
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.dark .leaflet-container .leaflet-bar a {
+  background: var(--card);
+  color: var(--foreground);
+  border-bottom-color: var(--border);
+}
