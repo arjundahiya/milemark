@@ -8,7 +8,7 @@ Private, offline-first fitness tracking for runs, rides, walks, swims and indoor
 - **Dashboard** — recent activity, this week's distance and a weekly goal with live progress
 - **Activity detail** — route map, elevation and heart-rate charts, kilometre splits, per-activity GPX export
 - **Manual entry** — log a session in seconds when you don't have a GPS device
-- **GPX, TCX & JSON import** — drop in files from Strava, Garmin and friends, or restore your own JSON backup; everything is previewed and validated before it's saved, and activities already in your history are skipped
+- **GPX, TCX, FIT & JSON import** — drop in files from Strava, Garmin and friends (including indoor sessions without GPS), or restore your own JSON backup; everything is previewed and validated before it's saved, and activities already in your history are skipped
 - **Records** — personal bests (longest distance, fastest pace, biggest climbs) and activity streaks
 - **Metric / imperial** — one switch reformats every distance, pace and elevation
 - **Dark, light and system themes**

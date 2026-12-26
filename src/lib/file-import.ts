@@ -3,14 +3,15 @@ import {
   elevationStats,
   heartRateStats,
   withCumulativeDistance,
+  type SplitSeriesPoint,
 } from "./stats";
 import { KCAL_PER_MIN } from "./demo";
-import type { Activity, Split, Sport, TrackPoint } from "./db";
+import type { Activity, HrSample, Split, Sport, TrackPoint } from "./db";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MIN_POINTS = 2;
 
-export type ImportFormat = "gpx" | "tcx";
+export type ImportFormat = "gpx" | "tcx" | "fit";
 
 export interface ImportPreview {
   source: ImportFormat;
@@ -26,7 +27,10 @@ export interface ImportPreview {
   elevationMinM?: number;
   avgHr?: number;
   maxHr?: number;
+  calories?: number;
   splits: Split[];
+  samples?: SplitSeriesPoint[];
+  hrSeries?: HrSample[];
   pointCount: number;
 }
 
@@ -180,6 +184,308 @@ function fileNameStem(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, "") || fileName;
 }
 
+const FIT_EPOCH_MS = 631065600000;
+
+function semicirclesToDegrees(value: number): number {
+  return (value * 180) / 2 ** 31;
+}
+
+function fitDateTimeMs(
+  value: number | Date | "min" | undefined
+): number | null {
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return FIT_EPOCH_MS + value * 1000;
+  }
+  return null;
+}
+
+function fitSportFromEnum(sport: number | string): Sport | null {
+  switch (sport) {
+    case 1:
+      return "run";
+    case 2:
+    case 21:
+      return "ride";
+    case 5:
+      return "swim";
+    case 11:
+    case 17:
+      return "walk";
+    case 15:
+      return "row";
+    default:
+      return null;
+  }
+}
+
+function fitSubSportFromEnum(subSport: number | string): Sport | null {
+  switch (subSport) {
+    case 1:
+    case 45:
+      return "run";
+    case 5:
+    case 6:
+      return "ride";
+    case 14:
+      return "row";
+    case 17:
+      return "swim";
+    case 27:
+      return "walk";
+    default:
+      return null;
+  }
+}
+
+function mapFitSport(
+  sport: number | string | undefined,
+  subSport: number | string | undefined
+): { sport: Sport; confident: boolean } {
+  if (sport !== undefined) {
+    const direct = fitSportFromEnum(sport);
+    if (direct) return { sport: direct, confident: true };
+  }
+  if (subSport !== undefined) {
+    const viaSub = fitSubSportFromEnum(subSport);
+    if (viaSub) return { sport: viaSub, confident: true };
+  }
+  return { sport: "run", confident: false };
+}
+
+function fitErrorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/compressed timestamp/.test(message)) {
+    return "This FIT file uses a timestamp format that isn't supported yet — export as GPX or TCX and try again.";
+  }
+  if (/not a FIT file/.test(message)) {
+    return "Couldn't read this file — it isn't a valid FIT export.";
+  }
+  if (/crc/i.test(message)) {
+    return "This FIT file appears to be corrupt.";
+  }
+  return "Couldn't read this FIT file.";
+}
+
+async function parseFitFile(file: File): Promise<ImportParseResult> {
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return { ok: false, error: "Couldn't read this file." };
+  }
+
+  let Decoder: (typeof import("@garmin/fitsdk"))["Decoder"];
+  let Stream: (typeof import("@garmin/fitsdk"))["Stream"];
+  try {
+    ({ Decoder, Stream } = await import("@garmin/fitsdk"));
+  } catch {
+    return { ok: false, error: "Couldn't read this FIT file." };
+  }
+
+  const decoder = new Decoder(Stream.fromByteArray(bytes));
+  if (!decoder.isFIT()) {
+    return {
+      ok: false,
+      error: "Couldn't read this file — it isn't a valid FIT export.",
+    };
+  }
+
+  const { messages, errors } = decoder.read({
+    convertTypesToStrings: false,
+    convertDateTimesToDates: false,
+  });
+  if (errors.length > 0) {
+    return { ok: false, error: fitErrorMessage(errors[0]) };
+  }
+
+  const session = messages.sessionMesgs?.[0];
+  const records = messages.recordMesgs ?? [];
+  const sportHint = mapFitSport(session?.sport, session?.subSport);
+  const sessionStartMs = fitDateTimeMs(session?.startTime);
+
+  const points: RawPoint[] = [];
+  const distanceSamples: {
+    epochMs: number;
+    distanceM: number;
+    hr?: number;
+  }[] = [];
+  const hrSamples: { epochMs: number; hearRate: number }[] = [];
+  let firstMs: number | null = null;
+  let lastMs: number | null = null;
+  let lastDistanceM = 0;
+  let timedRecords = 0;
+  let hrSum = 0;
+  let hrCount = 0;
+  let hrMax = 0;
+
+  for (const record of records) {
+    const epochMs = fitDateTimeMs(record.timestamp);
+    if (epochMs === null) continue;
+    timedRecords += 1;
+    if (firstMs === null || epochMs < firstMs) firstMs = epochMs;
+    if (lastMs === null || epochMs > lastMs) lastMs = epochMs;
+    const hr = record.heartRate;
+    if (hr !== undefined && hr > 0) {
+      hrSum += hr;
+      hrCount += 1;
+      if (hr > hrMax) hrMax = hr;
+      hrSamples.push({ epochMs, hearRate: hr });
+    }
+    if (
+      typeof record.distance === "number" &&
+      record.distance > lastDistanceM
+    ) {
+      lastDistanceM = record.distance;
+    }
+    if (
+      typeof record.distance === "number" &&
+      Number.isFinite(record.distance)
+    ) {
+      const entry: { epochMs: number; distanceM: number; hr?: number } = {
+        epochMs,
+        distanceM: record.distance,
+      };
+      if (hr !== undefined) entry.hr = hr;
+      distanceSamples.push(entry);
+    }
+    const { positionLat, positionLong } = record;
+    if (positionLat === undefined || positionLong === undefined) continue;
+    const lat = semicirclesToDegrees(positionLat);
+    const lon = semicirclesToDegrees(positionLong);
+    if (!validLatLon(lat, lon)) continue;
+    if (lat === 0 && lon === 0) continue;
+    const point: RawPoint = { lat, lon, epochMs };
+    if (record.altitude !== undefined) point.altitude = record.altitude;
+    if (hr !== undefined) point.hearRate = hr;
+    points.push(point);
+  }
+
+  const samples: SplitSeriesPoint[] =
+    firstMs === null
+      ? []
+      : distanceSamples.map((entry) => {
+          const point: SplitSeriesPoint = {
+            t: Math.round((entry.epochMs - firstMs) / 1000),
+            distance: entry.distanceM,
+          };
+          if (entry.hr !== undefined) point.hearRate = entry.hr;
+          return point;
+        });
+
+  const hrSeries: HrSample[] | undefined =
+    firstMs === null || hrSamples.length === 0
+      ? undefined
+      : hrSamples.map((entry) => ({
+          t: Math.round((entry.epochMs - firstMs) / 1000),
+          hearRate: entry.hearRate,
+        }));
+
+  if (points.length >= MIN_POINTS) {
+    let startMs = Infinity;
+    for (const point of points) {
+      if (point.epochMs !== null && point.epochMs < startMs) {
+        startMs = point.epochMs;
+      }
+    }
+    const normalized: TrackPoint[] = points.map((point) => {
+      const trackPoint: TrackPoint = {
+        t: Math.round(((point.epochMs ?? startMs) - startMs) / 1000),
+        lat: point.lat,
+        lon: point.lon,
+      };
+      if (point.altitude !== undefined) trackPoint.altitude = point.altitude;
+      if (point.hearRate !== undefined) trackPoint.hearRate = point.hearRate;
+      return trackPoint;
+    });
+    const route = withCumulativeDistance(normalized);
+    const last = route[route.length - 1];
+    const distanceM = Math.round(last.distance ?? 0);
+    const durationSec = Math.round(last.t);
+    if (distanceM <= 0) {
+      return {
+        ok: false,
+        error: "This file doesn't contain a measurable route.",
+      };
+    }
+    const { gainM, minM } = elevationStats(route);
+    const { avg, max } = heartRateStats(route);
+    return {
+      ok: true,
+      preview: {
+        source: "fit",
+        fileName: file.name,
+        suggestedName: fileNameStem(file.name),
+        suggestedSport: sportHint.sport,
+        sportConfident: sportHint.confident,
+        route,
+        startedAt: sessionStartMs ?? startMs,
+        durationSec,
+        distanceM,
+        elevationGainM: gainM,
+        elevationMinM: minM,
+        avgHr: avg ?? session?.avgHeartRate,
+        maxHr: max ?? session?.maxHeartRate,
+        calories: session?.totalCalories,
+        splits: computeSplits(route, sportHint.sport),
+        pointCount: route.length,
+      },
+    };
+  }
+
+  let durationSec = 0;
+  const sessionDuration = session?.totalTimerTime ?? session?.totalElapsedTime;
+  if (sessionDuration !== undefined && sessionDuration > 0) {
+    durationSec = Math.round(sessionDuration);
+  } else if (firstMs !== null && lastMs !== null && lastMs > firstMs) {
+    durationSec = Math.round((lastMs - firstMs) / 1000);
+  }
+  if (durationSec <= 0) {
+    return { ok: false, error: "This file has no timing data." };
+  }
+
+  const startedAt = sessionStartMs ?? firstMs;
+  if (startedAt === null) {
+    return { ok: false, error: "This file has no timing data." };
+  }
+
+  const distanceM = Math.round(session?.totalDistance ?? lastDistanceM);
+  if (distanceM <= 0) {
+    return { ok: false, error: "No route data found in this file." };
+  }
+
+  const avgHr =
+    session?.avgHeartRate ??
+    (hrCount > 0 ? Math.round(hrSum / hrCount) : undefined);
+  const maxHr = session?.maxHeartRate ?? (hrMax > 0 ? hrMax : undefined);
+
+  return {
+    ok: true,
+    preview: {
+      source: "fit",
+      fileName: file.name,
+      suggestedName: fileNameStem(file.name),
+      suggestedSport: sportHint.sport,
+      sportConfident: sportHint.confident,
+      route: [],
+      startedAt,
+      durationSec,
+      distanceM,
+      elevationGainM: 0,
+      avgHr,
+      maxHr,
+      calories: session?.totalCalories,
+      splits: computeSplits(samples, sportHint.sport),
+      samples,
+      hrSeries,
+      pointCount: timedRecords,
+    },
+  };
+}
+
 export async function parseActivityFile(
   file: File
 ): Promise<ImportParseResult> {
@@ -188,11 +494,7 @@ export async function parseActivityFile(
     return { ok: false, error: `That file is too large (${mb} MB max).` };
   }
   if (file.name.toLowerCase().endsWith(".fit")) {
-    return {
-      ok: false,
-      error:
-        "FIT files aren't supported yet — export as GPX or TCX and try again.",
-    };
+    return parseFitFile(file);
   }
 
   let text: string;
@@ -307,9 +609,15 @@ export function buildImportedActivity(
     elevationMinM: preview.elevationMinM,
     avgHr: preview.avgHr,
     maxHr: preview.maxHr,
-    calories: Math.round((preview.durationSec / 60) * KCAL_PER_MIN[sport]),
+    calories:
+      preview.calories ??
+      Math.round((preview.durationSec / 60) * KCAL_PER_MIN[sport]),
     route: preview.route,
-    splits: computeSplits(preview.route, sport),
+    splits:
+      preview.route.length >= 2
+        ? computeSplits(preview.route, sport)
+        : computeSplits(preview.samples ?? [], sport),
+    hrSeries: preview.hrSeries,
     source: preview.source,
     createdAt: now,
     updatedAt: now,

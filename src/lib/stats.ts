@@ -44,11 +44,11 @@ export function elevationStats(route: TrackPoint[]): {
   return { gainM: Math.round(gain), minM: min };
 }
 
-export function heartRateStats(route: TrackPoint[]): {
+export function heartRateStats(points: { hearRate?: number }[]): {
   avg?: number;
   max?: number;
 } {
-  const values = route
+  const values = points
     .map((p) => p.hearRate)
     .filter((v): v is number => v !== undefined);
   if (!values.length) return {};
@@ -58,8 +58,18 @@ export function heartRateStats(route: TrackPoint[]): {
   };
 }
 
-export function computeSplits(route: TrackPoint[], sport: Sport): Split[] {
-  if (route.length < 2) return [];
+export interface SplitSeriesPoint {
+  t: number;
+  distance?: number;
+  hearRate?: number;
+  altitude?: number;
+}
+
+export function computeSplits(
+  points: SplitSeriesPoint[],
+  sport: Sport
+): Split[] {
+  if (points.length < 2) return [];
   const step = splitLengthM(sport);
   const splits: Split[] = [];
   let index = 1;
@@ -72,7 +82,7 @@ export function computeSplits(route: TrackPoint[], sport: Sport): Split[] {
     splits.push({
       index,
       distanceM: step,
-      durationSec: Math.round(route[end].t - route[segStart].t),
+      durationSec: Math.round(points[end].t - points[segStart].t),
       elevationGainM: Math.round(gain),
       avgHr: hrCount ? Math.round(hrSum / hrCount) : undefined,
     });
@@ -83,9 +93,9 @@ export function computeSplits(route: TrackPoint[], sport: Sport): Split[] {
     hrCount = 0;
   };
 
-  for (let i = 1; i < route.length; i++) {
-    const a = route[i - 1];
-    const b = route[i];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
     if (a.altitude !== undefined && b.altitude !== undefined && b.altitude > a.altitude) {
       gain += b.altitude - a.altitude;
     }
@@ -96,14 +106,14 @@ export function computeSplits(route: TrackPoint[], sport: Sport): Split[] {
     if ((b.distance ?? 0) >= index * step) close(i);
   }
 
-  const last = route[route.length - 1];
+  const last = points[points.length - 1];
   const total = last.distance ?? 0;
   const remainder = total - (index - 1) * step;
   if (remainder >= step * 0.2) {
     splits.push({
       index,
       distanceM: Math.round(remainder),
-      durationSec: Math.round(last.t - route[segStart].t),
+      durationSec: Math.round(last.t - points[segStart].t),
       elevationGainM: Math.round(gain),
       avgHr: hrCount ? Math.round(hrSum / hrCount) : undefined,
     });
@@ -131,4 +141,30 @@ export function summarizeActivities(activities: Activity[]): {
     durationSec,
     elevationGainM,
   };
+}
+
+export function dayKey(timestamp: number): string {
+  const date = new Date(timestamp);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+export function dailyAggregates(
+  activities: Activity[],
+  year: number
+): Map<string, { durationSec: number; count: number }> {
+  const byDay = new Map<string, { durationSec: number; count: number }>();
+  for (const activity of activities) {
+    if (new Date(activity.startedAt).getFullYear() !== year) continue;
+    const key = dayKey(activity.startedAt);
+    const entry = byDay.get(key);
+    if (entry) {
+      entry.durationSec += activity.durationSec;
+      entry.count += 1;
+    } else {
+      byDay.set(key, { durationSec: activity.durationSec, count: 1 });
+    }
+  }
+  return byDay;
 }

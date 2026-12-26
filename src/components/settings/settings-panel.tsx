@@ -3,17 +3,22 @@
 import {
   useState,
   useSyncExternalStore,
+  type FormEvent,
   type ReactNode,
 } from "react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { FileJson, Moon, RotateCcw, Sun, Monitor, Trash2, Upload } from "lucide-react";
-import { db, type Activity } from "@/lib/db";
+import { FileJson, FileSpreadsheet, Moon, RotateCcw, Sun, Monitor, Trash2, Upload } from "lucide-react";
+import { db, type Settings } from "@/lib/db";
 import { useLiveQuery } from "@/hooks/use-live-query";
+import { downloadCsv, downloadJson } from "@/lib/backup";
 import { clearDemoData } from "@/lib/demo";
+import { HR_ZONES } from "@/lib/hr-zones";
 import type { Units } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
@@ -114,26 +119,6 @@ function PillGroup<T extends string>({
   );
 }
 
-function downloadJson(activities: Activity[]) {
-  const payload = {
-    app: "milemark",
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    activities,
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `milemark-activities-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
-
 export function SettingsPanel() {
   const { data: settings, loading } = useLiveQuery(() =>
     db.settings.get("settings")
@@ -143,6 +128,7 @@ export function SettingsPanel() {
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [maxHrError, setMaxHrError] = useState<string | null>(null);
 
   const units = settings?.units ?? "metric";
   const themeChoice: ThemeChoice =
@@ -153,9 +139,37 @@ export function SettingsPanel() {
     await db.settings.update("settings", { units: next });
   }
 
+  async function handleSaveMaxHr(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const raw = String(
+      new FormData(event.currentTarget).get("maxHr") ?? ""
+    ).trim();
+    const value = Number(raw);
+    if (!/^\d+$/.test(raw) || value < 100 || value > 230) {
+      setMaxHrError("Enter a whole number between 100 and 230 bpm.");
+      return;
+    }
+    setMaxHrError(null);
+    await db.settings.update("settings", { maxHr: value });
+  }
+
+  async function handleClearMaxHr() {
+    const current = await db.settings.get("settings");
+    if (!current) return;
+    const next: Settings = { ...current };
+    delete next.maxHr;
+    await db.settings.put(next);
+  }
+
   async function handleExport() {
     const all = await db.activities.toArray();
     downloadJson(all);
+    await db.settings.update("settings", { lastBackupAt: Date.now() });
+  }
+
+  async function handleExportCsv() {
+    const all = await db.activities.toArray();
+    downloadCsv(all);
   }
 
   async function handleResetDemo() {
@@ -201,6 +215,78 @@ export function SettingsPanel() {
       </SectionCard>
 
       <SectionCard
+        title="Training zones"
+        description="Set your maximum heart rate to shade heart-rate charts by zone and see how long you spent in each."
+      >
+        <form
+          key={String(settings.maxHr ?? "")}
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={handleSaveMaxHr}
+          noValidate
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="settings-maxhr">Max heart rate</Label>
+            <div className="relative w-36">
+              <Input
+                id="settings-maxhr"
+                name="maxHr"
+                inputMode="numeric"
+                defaultValue={
+                  settings.maxHr !== undefined ? String(settings.maxHr) : ""
+                }
+                placeholder="e.g. 190"
+                className="pr-10"
+                aria-invalid={maxHrError ? true : undefined}
+                aria-describedby={maxHrError ? "settings-maxhr-error" : undefined}
+              />
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                bpm
+              </span>
+            </div>
+          </div>
+          <Button type="submit" variant="outline" className="rounded-full">
+            Save
+          </Button>
+          {settings.maxHr !== undefined && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="rounded-full"
+              onClick={handleClearMaxHr}
+            >
+              Clear
+            </Button>
+          )}
+        </form>
+        {maxHrError && (
+          <p
+            id="settings-maxhr-error"
+            className="mt-2 text-xs text-destructive"
+          >
+            {maxHrError}
+          </p>
+        )}
+        <div className="mt-3.5 flex flex-wrap gap-x-4 gap-y-1.5">
+          {HR_ZONES.map((zone) => (
+            <span
+              key={zone.id}
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              <span
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: zone.color }}
+                aria-hidden="true"
+              />
+              {zone.shortLabel} {zone.label} ·{" "}
+              {zone.maxPct === null
+                ? `${zone.minPct}%+`
+                : `${zone.minPct}–${zone.maxPct}%`}
+            </span>
+          ))}
+        </div>
+      </SectionCard>
+
+      <SectionCard
         title="Appearance"
         description="Applies instantly and is remembered on this device."
       >
@@ -224,6 +310,14 @@ export function SettingsPanel() {
           >
             <FileJson aria-hidden="true" />
             Export JSON
+          </Button>
+          <Button
+            variant="outline"
+            className="rounded-full"
+            onClick={handleExportCsv}
+          >
+            <FileSpreadsheet aria-hidden="true" />
+            Export CSV
           </Button>
           <Button asChild variant="outline" className="rounded-full">
             <Link href="/import">

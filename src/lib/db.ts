@@ -21,6 +21,11 @@ export interface Split {
   avgHr?: number;
 }
 
+export interface HrSample {
+  t: number;
+  hearRate: number;
+}
+
 export interface Activity {
   id?: number;
   uuid: string;
@@ -36,6 +41,7 @@ export interface Activity {
   calories?: number;
   route: TrackPoint[];
   splits: Split[];
+  hrSeries?: HrSample[];
   source: ActivitySource;
   notes?: string;
   createdAt: number;
@@ -54,6 +60,9 @@ export interface Settings {
   theme: "dark" | "light" | "system";
   demoSeeded: boolean;
   demoCenter: { lat: number; lon: number };
+  maxHr?: number;
+  lastBackupAt?: number;
+  backupNudgeDismissedAt?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

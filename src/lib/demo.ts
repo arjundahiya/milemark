@@ -2,6 +2,7 @@ import {
   DEFAULT_SETTINGS,
   db,
   type Activity,
+  type HrSample,
   type Settings,
   type Sport,
   type TrackPoint,
@@ -11,6 +12,7 @@ import {
   elevationStats,
   heartRateStats,
   withCumulativeDistance,
+  type SplitSeriesPoint,
 } from "./stats";
 import { mondayOfWeek } from "./goals";
 
@@ -148,19 +150,51 @@ function generateActivity(
   const pool = NAMES[sport];
   if (sport === "row") {
     const durationSec = Math.round(durationMin * 60);
+    const totalT = Math.max(1, durationSec);
+    const rest = 58 + rand() * 10;
+    const samples: SplitSeriesPoint[] = [];
+    const hrSeries: HrSample[] = [];
+    for (let t = 0; t <= totalT; t += 5) {
+      const progress = t / totalT;
+      const hearRate = Math.round(
+        Math.min(
+          175,
+          Math.max(
+            52,
+            rest +
+              0.85 * 62 +
+              6 * progress +
+              8 * Math.sin(progress * Math.PI * 2 + idx * 1.7) +
+              (rand() - 0.5) * 7
+          )
+        )
+      );
+      samples.push({
+        t,
+        distance: Math.round(speed * t + 12 * Math.sin(t / 45 + idx)),
+        hearRate,
+      });
+      hrSeries.push({ t, hearRate });
+    }
+    const { avg, max } = heartRateStats(samples);
     return {
       uuid: `demo-${String(idx).padStart(3, "0")}`,
       sport,
       name: rand() < 0.6 ? pool[Math.floor(rand() * pool.length)] : undefined,
       startedAt,
       durationSec,
-      distanceM: Math.round(speed * durationSec),
+      distanceM:
+        samples[samples.length - 1].distance ??
+        Math.round(speed * durationSec),
       elevationGainM: 0,
+      avgHr: avg,
+      maxHr: max,
       calories: Math.round(
         (durationSec / 60) * KCAL_PER_MIN[sport] * (0.9 + rand() * 0.2)
       ),
+      hrSeries,
       route: [],
-      splits: [],
+      splits: computeSplits(samples, sport),
       source: "demo",
       createdAt: startedAt,
       updatedAt: startedAt,

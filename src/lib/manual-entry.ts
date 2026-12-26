@@ -8,6 +8,7 @@ import {
   type Units,
 } from "./format";
 import { KCAL_PER_MIN } from "./demo";
+import { computeSplits } from "./stats";
 import type { Activity, Sport } from "./db";
 
 const MAX_DISTANCE_KM = 1000;
@@ -262,4 +263,66 @@ export function validateDraft(
     updatedAt: now,
   };
   return { errors: {}, activity };
+}
+
+function draftNumber(value: number): string {
+  return String(Number(value.toFixed(2)));
+}
+
+export function activityToDraft(
+  activity: Activity,
+  units: Units
+): ActivityDraft {
+  const start = new Date(activity.startedAt);
+  const month = String(start.getMonth() + 1).padStart(2, "0");
+  const day = String(start.getDate()).padStart(2, "0");
+  const hours = String(start.getHours()).padStart(2, "0");
+  const minutes = String(start.getMinutes()).padStart(2, "0");
+  const distance =
+    units === "imperial"
+      ? activity.distanceM / MI_M
+      : activity.distanceM / 1000;
+  const elevation =
+    units === "imperial"
+      ? Math.round(activity.elevationGainM / M_PER_FT)
+      : Math.round(activity.elevationGainM);
+  return {
+    sport: activity.sport,
+    name: activity.name ?? "",
+    date: `${start.getFullYear()}-${month}-${day}`,
+    time: `${hours}:${minutes}`,
+    distance: draftNumber(distance),
+    duration: formatDuration(activity.durationSec),
+    elevation: elevation > 0 ? String(elevation) : "",
+    notes: activity.notes ?? "",
+  };
+}
+
+export function applyDraft(
+  existing: Activity,
+  draft: ActivityDraft,
+  units: Units
+): ValidationResult {
+  const { errors, activity } = validateDraft(draft, units);
+  if (!activity) return { errors, activity: null };
+  return {
+    errors: {},
+    activity: {
+      ...activity,
+      id: existing.id,
+      uuid: existing.uuid,
+      source: existing.source,
+      route: existing.route,
+      splits:
+        existing.route.length >= 2
+          ? computeSplits(existing.route, activity.sport)
+          : existing.splits,
+      hrSeries: existing.hrSeries,
+      elevationMinM: existing.elevationMinM,
+      avgHr: existing.avgHr,
+      maxHr: existing.maxHr,
+      createdAt: existing.createdAt,
+      updatedAt: Date.now(),
+    },
+  };
 }

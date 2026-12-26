@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CircleX, FileDown } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, CircleX, FileDown, Pencil, Trash2 } from "lucide-react";
 import { db, type Activity } from "@/lib/db";
 import {
   formatDay,
@@ -18,6 +19,14 @@ import { useLiveQuery } from "@/hooks/use-live-query";
 import { useUnits } from "@/hooks/use-units";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/states/empty-state";
 import { ErrorState } from "@/components/states/error-state";
@@ -26,6 +35,7 @@ import { RouteMap } from "@/components/activities/route-map";
 import { ElevationChart } from "@/components/activities/elevation-chart";
 import { HeartRateChart } from "@/components/activities/heart-rate-chart";
 import { SplitsTable } from "@/components/activities/splits-table";
+import { ShareButton } from "@/components/activities/share-button";
 
 const calorieFormatter = new Intl.NumberFormat("en-GB");
 
@@ -97,11 +107,27 @@ function DetailSkeleton() {
 
 function DetailContent({ activity }: { activity: Activity }) {
   const units = useUnits();
+  const { data: settings } = useLiveQuery(() => db.settings.get("settings"));
+  const router = useRouter();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const title = activity.name ?? SPORT_LABEL[activity.sport];
     document.title = `${title} · ${formatDay(activity.startedAt)} · Milemark`;
   }, [activity]);
+
+  async function handleDelete() {
+    setDeleting(true);
+    try {
+      await db.activities.where("uuid").equals(activity.uuid).delete();
+      router.push("/activities");
+    } finally {
+      setDeleting(false);
+      setConfirmOpen(false);
+    }
+  }
+
   const hasElevation = activity.elevationMinM !== undefined;
   const stats: { label: string; value: string; sub?: string }[] = [
     {
@@ -177,17 +203,61 @@ function DetailContent({ activity }: { activity: Activity }) {
               </p>
             </div>
           </div>
-          {activity.route.length >= 2 && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0 rounded-full"
-              onClick={() => downloadGpx(activity)}
-            >
-              <FileDown className="h-4 w-4" aria-hidden="true" />
-              Export GPX
+          <div className="flex shrink-0 items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="rounded-full">
+              <Link href={`/activities/${activity.uuid}/edit`}>
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                Edit
+              </Link>
             </Button>
-          )}
+            {activity.route.length >= 2 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => downloadGpx(activity)}
+              >
+                <FileDown className="h-4 w-4" aria-hidden="true" />
+                Export GPX
+              </Button>
+            )}
+            <ShareButton activity={activity} units={units} />
+            <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full text-destructive hover:text-destructive"
+                onClick={() => setConfirmOpen(true)}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Delete
+              </Button>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Delete this activity?</DialogTitle>
+                  <DialogDescription>
+                    This removes the activity and all of its data from this
+                    browser. This can&apos;t be undone.
+                  </DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <Button
+                    variant="ghost"
+                    onClick={() => setConfirmOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    onClick={handleDelete}
+                    disabled={deleting}
+                  >
+                    {deleting ? "Deleting…" : "Delete"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
         {activity.notes && (
           <p className="mt-4 max-w-prose text-sm leading-relaxed text-muted-foreground">
@@ -211,10 +281,19 @@ function DetailContent({ activity }: { activity: Activity }) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ElevationChart route={activity.route} />
-        <HeartRateChart route={activity.route} avgHr={activity.avgHr} />
+        <HeartRateChart
+          route={activity.route}
+          avgHr={activity.avgHr}
+          hrSeries={activity.hrSeries}
+          maxHr={settings?.maxHr}
+        />
       </div>
 
-      <SplitsTable splits={activity.splits} hasElevation={hasElevation} />
+      <SplitsTable
+        splits={activity.splits}
+        hasElevation={hasElevation}
+        sport={activity.sport}
+      />
     </div>
   );
 }

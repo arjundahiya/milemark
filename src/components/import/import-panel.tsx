@@ -86,16 +86,22 @@ export function ImportPanel() {
   const [importing, setImporting] = useState(false);
 
   const displaySplits = useMemo(
-    () => (preview ? computeSplits(preview.route, sport) : []),
-    [preview, sport]
-  );
-  const displayCalories = useMemo(
     () =>
       preview
-        ? Math.round((preview.durationSec / 60) * KCAL_PER_MIN[sport])
-        : 0,
+        ? computeSplits(
+            preview.route.length >= 2 ? preview.route : preview.samples ?? [],
+            sport
+          )
+        : [],
     [preview, sport]
   );
+  const displayCalories = useMemo(() => {
+    if (!preview) return 0;
+    return (
+      preview.calories ??
+      Math.round((preview.durationSec / 60) * KCAL_PER_MIN[sport])
+    );
+  }, [preview, sport]);
 
   function resetInput() {
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -202,7 +208,7 @@ export function ImportPanel() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".gpx,.tcx,.json"
+        accept=".gpx,.tcx,.json,.fit"
         className="hidden"
         aria-hidden="true"
         tabIndex={-1}
@@ -229,10 +235,10 @@ export function ImportPanel() {
               Drop a file to import
             </h2>
             <p className="mx-auto max-w-sm text-sm leading-relaxed text-muted-foreground">
-              Drag a GPX, TCX or Milemark JSON file here, or browse for one.
-              We&apos;ll preview everything before saving — GPX and TCX add a
-              single activity, a JSON backup restores your whole history. FIT
-              files aren&apos;t supported yet.
+              Drag a GPX, TCX, FIT or Milemark JSON file here, or browse for
+              one. We&apos;ll preview everything before saving — GPX, TCX and
+              FIT add a single activity, a JSON backup restores your whole
+              history.
             </p>
           </div>
           <Button

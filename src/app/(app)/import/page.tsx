@@ -10,7 +10,7 @@ export default function ImportPage() {
       <PageHeader
         eyebrow="Bring your history"
         title="Import"
-        description="Drop a GPX, TCX or Milemark JSON file to add it to your history."
+        description="Drop a GPX, TCX, FIT or Milemark JSON file to add it to your history."
       />
       <ImportPanel />
     </div>

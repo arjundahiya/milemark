@@ -58,6 +58,14 @@ function isSplitLike(value: unknown): boolean {
   );
 }
 
+function isHrSampleLike(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    finiteNumber(value.t) !== null &&
+    finiteNumber(value.hearRate) !== null
+  );
+}
+
 function validateActivity(raw: unknown): Activity | null {
   if (!isRecord(raw)) return null;
   const uuid = typeof raw.uuid === "string" && raw.uuid.trim() ? raw.uuid : null;
@@ -81,6 +89,12 @@ function validateActivity(raw: unknown): Activity | null {
     return null;
   }
   if (!Array.isArray(raw.splits) || !raw.splits.every(isSplitLike)) {
+    return null;
+  }
+  if (
+    raw.hrSeries !== undefined &&
+    (!Array.isArray(raw.hrSeries) || !raw.hrSeries.every(isHrSampleLike))
+  ) {
     return null;
   }
   const activity: Activity = {
@@ -107,6 +121,9 @@ function validateActivity(raw: unknown): Activity | null {
   if (calories !== null) activity.calories = calories;
   if (typeof raw.notes === "string" && raw.notes.trim()) {
     activity.notes = raw.notes;
+  }
+  if (Array.isArray(raw.hrSeries)) {
+    activity.hrSeries = raw.hrSeries as Activity["hrSeries"];
   }
   return activity;
 }

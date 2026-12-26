@@ -3,10 +3,12 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { db, type Sport } from "@/lib/db";
-import { SPORT_LABEL } from "@/lib/format";
-import { useUnits } from "@/hooks/use-units";
+import { db, type Activity, type Sport } from "@/lib/db";
+import { SPORT_LABEL, type Units } from "@/lib/format";
+import { useLiveQuery } from "@/hooks/use-live-query";
 import {
+  activityToDraft,
+  applyDraft,
   draftPreview,
   validateDraft,
   type ActivityDraft,
@@ -106,10 +108,19 @@ function PreviewStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ActivityForm() {
+export function ActivityForm({
+  activity,
+  units: unitsProp,
+}: {
+  activity?: Activity;
+  units?: Units;
+}) {
   const router = useRouter();
-  const units = useUnits();
-  const [draft, setDraft] = useState<ActivityDraft>(initialDraft);
+  const { data: settings } = useLiveQuery(() => db.settings.get("settings"));
+  const units = unitsProp ?? settings?.units ?? "metric";
+  const [draft, setDraft] = useState<ActivityDraft>(() =>
+    activity ? activityToDraft(activity, units) : initialDraft()
+  );
   const [errors, setErrors] = useState<DraftErrors>({});
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -126,10 +137,12 @@ export function ActivityForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitted(true);
-    const { errors: nextErrors, activity } = validateDraft(draft, units);
-    setErrors(nextErrors);
-    if (!activity) {
-      const firstInvalid = FIELD_ORDER.find((field) => nextErrors[field]);
+    const result = activity
+      ? applyDraft(activity, draft, units)
+      : validateDraft(draft, units);
+    setErrors(result.errors);
+    if (!result.activity) {
+      const firstInvalid = FIELD_ORDER.find((field) => result.errors[field]);
       if (firstInvalid) {
         document.getElementById(`af-${firstInvalid}`)?.focus();
       }
@@ -138,8 +151,12 @@ export function ActivityForm() {
     setSaving(true);
     setSaveError(null);
     try {
-      await db.activities.add(activity);
-      router.push(`/activities/${activity.uuid}`);
+      if (activity) {
+        await db.activities.put(result.activity);
+      } else {
+        await db.activities.add(result.activity);
+      }
+      router.push(`/activities/${result.activity.uuid}`);
     } catch {
       setSaveError(
         "Couldn't save this activity. Browser storage may be unavailable or full."
@@ -332,10 +349,16 @@ export function ActivityForm() {
 
         <div className="flex items-center justify-end gap-2 border-t border-border/60 px-5 py-4">
           <Button asChild variant="ghost">
-            <Link href="/activities">Cancel</Link>
+            <Link
+              href={
+                activity ? `/activities/${activity.uuid}` : "/activities"
+              }
+            >
+              Cancel
+            </Link>
           </Button>
           <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : "Save activity"}
+            {saving ? "Saving…" : activity ? "Save changes" : "Save activity"}
           </Button>
         </div>
       </div>
